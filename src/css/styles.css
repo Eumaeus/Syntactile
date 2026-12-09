@@ -368,6 +368,19 @@ div#export-cex1-div, div#export-cex2-div {
     border-radius: 6px;
     background: #fff;
     margin-bottom: 15px;
+    overflow: hidden;
+    position: relative;
+}
+#graph-container svg.syntax-graph {
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: grab;
+    font-family: Arial, Lucida Grande, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+#graph-container svg.syntax-graph:active {
+    cursor: grabbing;
 }
 
 /* Tokens in the Unassigned list that are already used in other Verbal Units */

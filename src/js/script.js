@@ -223,6 +223,11 @@ let tokenAssignments = []; // { tokenId: number, verbalUnitIds: string[] }
 let tokenAnalyses = []; // { tokenId: number, node1Id: number|null, node1Relation: string, node2Id: number|null, node2Relation: string }
 let justImported = false;   // ← new flag
 let graphNetwork = null;
+let elkInstance = null;
+let graphLayoutGeneration = 0;
+let graphZoomBehavior = null;
+let lastGraphNodeSpacing = null;
+const GRAPH_FONT_STACK = "Arial, 'Lucida Grande', Inter, -apple-system, BlinkMacSystemFont, sans-serif";
 let ctsUrn = 'urn:cts:greekLit:demos.ad_hoc.default:0';
 let cite2Urn = `urn:cite2:analyzer:analysis:${date}-${sentenceId}`;
 let defaultFileNameBase = "default";
@@ -785,14 +790,15 @@ function updateAnalysis(tokenId, field, value, selectElement) {
 }
 
 function updateGraph() {
+    const generation = ++graphLayoutGeneration;
     const activeTokenIds = new Set(["root"]);
 
     tokenAnalyses.forEach(analysis => {
-        if (analysis.node1Id !== null && analysis.node1Relation) {
+        if (graphEndpoint(analysis.node1Id) && analysis.node1Relation) {
             activeTokenIds.add(analysis.tokenId);
             activeTokenIds.add(analysis.node1Id);
         }
-        if (analysis.node2Id !== null && analysis.node2Relation) {
+        if (graphEndpoint(analysis.node2Id) && analysis.node2Relation) {
             activeTokenIds.add(analysis.tokenId);
             activeTokenIds.add(analysis.node2Id);
         }
@@ -801,6 +807,7 @@ function updateGraph() {
     const nodes = [{
         id: 'root',
         label: '0: ROOT',
+        displayId: 0,
         color: '#fff9c4',
         font: { size: 14, bold: true }
     }].concat(
@@ -811,6 +818,7 @@ function updateGraph() {
             .map(t => ({
                 id: t.tokenId,                              // internal ID (for edges)
                 label: `${t.displayId}: ${t.text}`,         // UI label (FIXED)
+                displayId: t.displayId,
                 color: '#e6f0fa',
                 font: { size: 12 }
             }))
@@ -818,7 +826,7 @@ function updateGraph() {
 
     const edges = [];
     tokenAnalyses.forEach(analysis => {
-        if (analysis.node1Id !== null && analysis.node1Relation && activeTokenIds.has(analysis.tokenId)) {
+        if (graphEndpoint(analysis.node1Id) && analysis.node1Relation && activeTokenIds.has(analysis.tokenId)) {
             edges.push({
                 from: analysis.tokenId,
                 to: analysis.node1Id,
@@ -826,7 +834,7 @@ function updateGraph() {
                 arrows: 'to'
             });
         }
-        if (analysis.node2Id !== null && analysis.node2Relation && activeTokenIds.has(analysis.tokenId)) {
+        if (graphEndpoint(analysis.node2Id) && analysis.node2Relation && activeTokenIds.has(analysis.tokenId)) {
             edges.push({
                 from: analysis.tokenId,
                 to: analysis.node2Id,
@@ -836,52 +844,282 @@ function updateGraph() {
         }
     });
 
-    const data = {
-        nodes: new vis.DataSet(nodes),
-        edges: new vis.DataSet(edges)
-    };
+    const elk = getElk();
+    if (!elk || typeof d3 === 'undefined') {
+        console.error('Graph layout libraries failed to load.');
+        return;
+    }
 
-    const options = {
-        layout: {
-            hierarchical: {
-                direction: 'UD',        // ← Try this first (Down-Up)
-                sortMethod: 'hubsize',
-                levelSeparation: 120,
-                nodeSpacing: 100
-            }
-        },
-        nodes: { 
-            shape: 'box', 
-            color: { border: '#005ea2' } 
-        },
-        edges: { 
-            physics: true,
-            font: { size: 10 },
-            arrows: { to: { enabled: true, scaleFactor: 0.5 } },
-            smooth: { type: "curvedCCW", roundness: 0.3 },
-            scaling: {
-                label: { enabled: true, min: 10, max: 18 }
-            }
-        },
-        physics: { enabled: true },
-        interaction: {
-            zoomView: true,
-            zoomSpeed: 0.45,           // ← Lower = less brisk (try 0.3–0.6)
-            navigationButtons: true,   // Adds built-in zoom +/- and pan controls
-            // keyboard: { enabled: true } // optional extra
-        }
-    };
+    nodes.sort((a, b) => (Number(a.displayId) || 0) - (Number(b.displayId) || 0));
+    const displayIdById = new Map(nodes.map(n => [String(n.id), Number(n.displayId) || 0]));
+    edges.sort((a, b) => {
+        const fromDelta = (displayIdById.get(String(a.from)) || 0) - (displayIdById.get(String(b.from)) || 0);
+        if (fromDelta) return fromDelta;
+        const toDelta = (displayIdById.get(String(a.to)) || 0) - (displayIdById.get(String(b.to)) || 0);
+        if (toDelta) return toDelta;
+        return String(a.label).localeCompare(String(b.label));
+    });
 
-    if (graphNetwork) graphNetwork.destroy();
-    graphNetwork = new vis.Network(graphContainer, data, options);
+    const nodeSpacing = graphNodeSpacing();
+    lastGraphNodeSpacing = nodeSpacing;
+    const elkGraph = buildElkGraph(nodes, edges, nodeSpacing);
+
+    elk.layout(elkGraph).then(layout => {
+        if (generation !== graphLayoutGeneration) return;
+        drawSyntaxGraph(layout);
+        graphNetwork = { kind: 'elk' };
+        recenterGraph();
+    }).catch(err => {
+        if (generation !== graphLayoutGeneration) return;
+        console.error('Graph layout failed', err);
+    });
+}
+
+function graphEndpoint(id) {
+    return id !== null && id !== undefined && id !== '';
+}
+
+function getElk() {
+    if (typeof ELK !== 'function') return null;
+    if (!elkInstance) elkInstance = new ELK();
+    return elkInstance;
+}
+
+function graphNodeSpacing() {
+    const width = (graphContainer && graphContainer.clientWidth) || 800;
+    if (width >= 1400) return 64;
+    if (width >= 1100) return 48;
+    return 32;
+}
+
+function measureGraphText(text, fontSize, bold) {
+    const canvas = measureGraphText.canvas || (measureGraphText.canvas = document.createElement('canvas'));
+    const ctx = canvas.getContext('2d');
+    ctx.font = `${bold ? '700 ' : ''}${fontSize}px ${GRAPH_FONT_STACK}`;
+    const measured = Math.ceil(ctx.measureText(text || '').width);
+    const fallback = Math.ceil(String(text || '').length * fontSize * 0.55);
+    return {
+        width: Math.max(measured, fallback, 8),
+        height: Math.ceil(fontSize * 1.35)
+    };
+}
+
+function buildElkGraph(nodes, edges, nodeSpacing) {
+    const children = nodes.map(node => {
+        const fontSize = node.font && node.font.size ? node.font.size : 12;
+        const bold = !!(node.font && node.font.bold);
+        const textSize = measureGraphText(node.label, fontSize, bold);
+        const width = textSize.width + 28;
+        const height = textSize.height + 16;
+        return {
+            id: String(node.id),
+            width,
+            height,
+            labels: [{ text: node.label, width: textSize.width, height: textSize.height }]
+        };
+    });
+
+    const nodeIds = new Set(children.map(node => node.id));
+    const elkEdges = edges
+        .filter(edge => nodeIds.has(String(edge.to)) && nodeIds.has(String(edge.from)))
+        .map((edge, index) => {
+        const textSize = measureGraphText(edge.label, 10, false);
+        return {
+            id: `e${index}`,
+            sources: [String(edge.to)],
+            targets: [String(edge.from)],
+            labels: [{
+                text: edge.label,
+                width: textSize.width + 10,
+                height: textSize.height + 6
+            }]
+        };
+    });
+
+    return {
+        id: 'syntax',
+        layoutOptions: {
+            'elk.algorithm': 'layered',
+            'elk.direction': 'DOWN',
+            'elk.edgeRouting': 'ORTHOGONAL',
+            'elk.edgeLabels.placement': 'CENTER',
+            'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
+            // GREEDY only reverses edges that close a cycle. MODEL_ORDER also
+            // reverses edges that point toward an earlier displayId, which lifts
+            // ordinary dependents above their governors.
+            'elk.layered.cycleBreaking.strategy': 'GREEDY',
+            'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+            'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+            'elk.layered.mergeEdges': 'false',
+            'elk.layered.feedbackEdges': 'true',
+            'elk.separateConnectedComponents': 'true',
+            'elk.spacing.nodeNode': String(nodeSpacing),
+            'elk.spacing.edgeNode': '18',
+            'elk.spacing.edgeLabel': '6',
+            'elk.layered.spacing.nodeNodeBetweenLayers': '24',
+            'elk.layered.spacing.edgeNodeBetweenLayers': '14',
+            'elk.layered.spacing.edgeEdgeBetweenLayers': '12',
+            'elk.padding': '[top=16,left=16,bottom=16,right=16]'
+        },
+        children,
+        edges: elkEdges
+    };
+}
+
+function drawSyntaxGraph(layout) {
+    const root = d3.select(graphContainer);
+    root.selectAll('*').remove();
+
+    const svg = root.append('svg')
+        .attr('class', 'syntax-graph')
+        .attr('role', 'img')
+        .attr('aria-label', 'Syntactic relationship graph');
+
+    const viewport = svg.append('g').attr('class', 'graph-viewport');
+    const defs = viewport.append('defs');
+    defs.append('marker')
+        .attr('id', 'syntax-arrow-start')
+        .attr('viewBox', '0 0 10 10')
+        .attr('refX', 10)
+        .attr('refY', 5)
+        .attr('markerWidth', 7)
+        .attr('markerHeight', 7)
+        .attr('orient', 'auto-start-reverse')
+        .append('path')
+        .attr('d', 'M0,0 L10,5 L0,10 z')
+        .attr('fill', '#333');
+    defs.append('marker')
+        .attr('id', 'syntax-arrow-end')
+        .attr('viewBox', '0 0 10 10')
+        .attr('refX', 10)
+        .attr('refY', 5)
+        .attr('markerWidth', 7)
+        .attr('markerHeight', 7)
+        .attr('orient', 'auto')
+        .append('path')
+        .attr('d', 'M0,0 L10,5 L0,10 z')
+        .attr('fill', '#333');
+
+    const nodeById = new Map((layout.children || []).map(node => [node.id, node]));
+    const edgeLayer = viewport.append('g').attr('class', 'syntax-edges');
+    const labelLayer = viewport.append('g').attr('class', 'syntax-edge-labels');
+    const nodeLayer = viewport.append('g').attr('class', 'syntax-nodes');
+
+    (layout.edges || []).forEach(edge => {
+        const governorId = edge.sources && edge.sources[0];
+        const dependentId = edge.targets && edge.targets[0];
+        const governor = nodeById.get(governorId);
+        (edge.sections || []).forEach(section => {
+            const points = [section.startPoint].concat(section.bendPoints || [], [section.endPoint]).filter(Boolean);
+            if (points.length < 2) return;
+            const path = points.map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x},${point.y}`).join(' ');
+            const arrowAtStart = arrowPointsAtStart(section, governor);
+            edgeLayer.append('path')
+                .attr('class', 'syntax-edge')
+                .attr('d', path)
+                .attr('fill', 'none')
+                .attr('stroke', '#4a4a4a')
+                .attr('stroke-width', 1.25)
+                .attr('data-edge-governor', governorId || '')
+                .attr('data-edge-dependent', dependentId || '')
+                .attr('data-edge-label', edge.labels && edge.labels[0] ? edge.labels[0].text : '')
+                .attr('marker-start', arrowAtStart ? 'url(#syntax-arrow-start)' : null)
+                .attr('marker-end', arrowAtStart ? null : 'url(#syntax-arrow-end)');
+        });
+
+        (edge.labels || []).forEach(label => {
+            if (label.x == null || label.y == null) return;
+            const group = labelLayer.append('g')
+                .attr('class', 'syntax-edge-label')
+                .attr('data-edge-label', label.text || '')
+                .attr('data-edge-governor', governorId || '')
+                .attr('data-edge-dependent', dependentId || '');
+            group.append('rect')
+                .attr('x', label.x)
+                .attr('y', label.y)
+                .attr('width', label.width || 0)
+                .attr('height', label.height || 0)
+                .attr('rx', 2)
+                .attr('fill', '#ffffff')
+                .attr('stroke', '#d0d7de')
+                .attr('stroke-width', 0.6);
+            group.append('text')
+                .attr('x', label.x + (label.width || 0) / 2)
+                .attr('y', label.y + (label.height || 0) / 2)
+                .attr('text-anchor', 'middle')
+                .attr('dominant-baseline', 'central')
+                .attr('font-family', GRAPH_FONT_STACK)
+                .attr('font-size', 10)
+                .attr('fill', '#1a1a1a')
+                .text(label.text || '');
+        });
+    });
+
+    (layout.children || []).forEach(node => {
+        const label = (node.labels && node.labels[0] && node.labels[0].text) || node.id;
+        const isRoot = node.id === 'root';
+        const group = nodeLayer.append('g')
+            .attr('class', isRoot ? 'syntax-node syntax-node-root' : 'syntax-node')
+            .attr('data-node-id', node.id)
+            .attr('transform', `translate(${node.x},${node.y})`);
+        group.append('rect')
+            .attr('width', node.width)
+            .attr('height', node.height)
+            .attr('rx', 3)
+            .attr('fill', isRoot ? '#fff9c4' : '#e6f0fa')
+            .attr('stroke', '#005ea2')
+            .attr('stroke-width', 1.25);
+        group.append('text')
+            .attr('x', node.width / 2)
+            .attr('y', node.height / 2)
+            .attr('text-anchor', 'middle')
+            .attr('dominant-baseline', 'central')
+            .attr('font-family', GRAPH_FONT_STACK)
+            .attr('font-size', isRoot ? 14 : 12)
+            .attr('font-weight', isRoot ? 700 : 400)
+            .attr('fill', '#1a1a1a')
+            .text(label);
+    });
+
+    graphZoomBehavior = d3.zoom()
+        .filter((event) => {
+            if (event.type === 'wheel') return event.ctrlKey || event.metaKey;
+            return !event.ctrlKey && !event.button;
+        })
+        .on('zoom', (event) => {
+            viewport.attr('transform', event.transform);
+        });
+    svg.call(graphZoomBehavior);
+}
+
+function arrowPointsAtStart(section, governor) {
+    if (!governor || !section.startPoint || !section.endPoint) return true;
+    const centerX = governor.x + governor.width / 2;
+    const centerY = governor.y + governor.height / 2;
+    const startDist = (section.startPoint.x - centerX) ** 2 + (section.startPoint.y - centerY) ** 2;
+    const endDist = (section.endPoint.x - centerX) ** 2 + (section.endPoint.y - centerY) ** 2;
+    return startDist <= endDist;
 }
 
 function recenterGraph() {
-    if (graphNetwork) {
-        graphNetwork.fit({
-            animation: { duration: 400, easingFunction: "easeInOutQuad" }
-        });
-    }
+    if (!graphZoomBehavior || !graphContainer) return;
+    const svg = d3.select(graphContainer).select('svg.syntax-graph');
+    const viewport = svg.select('g.graph-viewport');
+    const node = viewport.node();
+    if (!node) return;
+    const bounds = node.getBBox();
+    if (!bounds.width || !bounds.height) return;
+    const cw = graphContainer.clientWidth || 800;
+    const ch = graphContainer.clientHeight || 800;
+    const pad = 28;
+    const scale = Math.min((cw - pad * 2) / bounds.width, (ch - pad * 2) / bounds.height);
+    const clamped = Math.max(Math.min(scale, 1.75), 0.05);
+    const tx = (cw - bounds.width * clamped) / 2 - bounds.x * clamped;
+    const ty = (ch - bounds.height * clamped) / 2 - bounds.y * clamped;
+    svg.transition().duration(300).call(
+        graphZoomBehavior.transform,
+        d3.zoomIdentity.translate(tx, ty).scale(clamped)
+    );
 }
 
 // ==================== GRAPH FULLSCREEN ====================
@@ -907,13 +1145,15 @@ function toggleGraphFullscreen() {
     }
 }
 
-// Helper: refresh vis-network after container size changes
+// Fit, or relayout when the pane is wide enough to want more space between nodes.
 function refreshGraphAfterResize() {
-    if (!graphNetwork) return;
-    
     setTimeout(() => {
-        graphNetwork.redraw();
-        graphNetwork.fit({ animation: { duration: 300 } });
+        if (!graphContainer || !graphContainer.querySelector('svg.syntax-graph')) return;
+        if (graphNodeSpacing() !== lastGraphNodeSpacing) {
+            updateGraph();
+        } else {
+            recenterGraph();
+        }
     }, 120);
 }
 
@@ -1115,6 +1355,8 @@ function string_to_relation_options(rs) {
                 });
             } 
             else if (currentBlock === 'relations' && parts.length >= 3) {
+                // Older files repeat the column header as a data row.
+                if (parts[0] === 'source' && parts[1] === 'target') return;
                 relationData.push({
                     source: parts[0], // was parseInt
                     target: parts[1], // was parseInt
@@ -1465,23 +1707,52 @@ function doPngDownload() {
 }
 
 function exportNetworkToPNG(networkInstance, containerId, pngFileName) {
-    const canvas = document.getElementById(containerId).getElementsByTagName("canvas")[0];
-    // Create a temporary canvas to draw the background
-    const tempCanvas = document.createElement("canvas");
-    tempCanvas.width = canvas.width;
-    tempCanvas.height = canvas.height;
-    const tempCtx = tempCanvas.getContext("2d");
-    
-    // Fill the background (change #ffffff to your preferred background color)
-    tempCtx.fillStyle = "#ffffff";
-    tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
-    
-    // Draw the original network canvas on top of the solid background
-    tempCtx.drawImage(canvas, 0, 0);
-    
-    // Download the final image
-    const link = document.createElement("a");
-    link.href = tempCanvas.toDataURL("image/png");
-    link.download = `${pngFileName}.png`;
-    link.click();
+    const container = document.getElementById(containerId);
+    const svg = container && container.querySelector('svg.syntax-graph');
+    const viewport = svg && svg.querySelector('g.graph-viewport');
+    if (!svg || !viewport) return;
+
+    const bbox = viewport.getBBox();
+    const pad = 20;
+    const w = Math.max(1, Math.ceil(bbox.width + pad * 2));
+    const h = Math.max(1, Math.ceil(bbox.height + pad * 2));
+    const clone = svg.cloneNode(true);
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('width', String(w));
+    clone.setAttribute('height', String(h));
+    clone.setAttribute('viewBox', `${bbox.x - pad} ${bbox.y - pad} ${w} ${h}`);
+    const clonedViewport = clone.querySelector('g.graph-viewport');
+    clonedViewport.removeAttribute('transform');
+
+    const background = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    background.setAttribute('x', String(bbox.x - pad));
+    background.setAttribute('y', String(bbox.y - pad));
+    background.setAttribute('width', String(w));
+    background.setAttribute('height', String(h));
+    background.setAttribute('fill', '#ffffff');
+    clonedViewport.parentNode.insertBefore(background, clonedViewport);
+
+    const xml = new XMLSerializer().serializeToString(clone);
+    const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }));
+    const image = new Image();
+    image.onload = () => {
+        const scale = 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = w * scale;
+        canvas.height = h * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const link = document.createElement('a');
+        link.href = canvas.toDataURL('image/png');
+        link.download = `${pngFileName}.png`;
+        link.click();
+        URL.revokeObjectURL(url);
+    };
+    image.onerror = () => {
+        console.error('PNG export failed');
+        URL.revokeObjectURL(url);
+    };
+    image.src = url;
 }

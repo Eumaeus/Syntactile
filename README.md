@@ -15,7 +15,7 @@ Analyses can be exported as a `.cex` file, which can be re-imported for further 
 - **Stage 2: Syntactic Relationship Analysis**:
   - Define relationships between tokens (Node 1, Node 1 Relation, Node 2, Node 2 Relation).
   - Inline table editing with dropdowns for token IDs and text inputs for relations.
-  - Visualizes a directed graph (vis.js) rooted at adverbial/`ROOT⁰`.
+  - Visualizes a directed graph (elkjs layered layout, drawn with D3) rooted at adverbial/`ROOT⁰`.
   - Analysis identified by CITE2-URN.
 - Modern, minimalist UI with clear instructions.
 - Prepares for CSV/TSV export with `sentenceId`.
