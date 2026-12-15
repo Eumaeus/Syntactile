@@ -1,0 +1,69 @@
+#!citelibrary
+name#Ancient Greek Syntax Analysis
+urn#urn:cite2:analyzer:analysis:2025-06-13-98b1f2ce-c412-42a5-9a86-26a93ad40442
+text#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token1-4.3.token25
+editor#CWBlackwell
+date#2026-12-09
+
+#!citedata
+sentence#ctsurn#text
+urn:cite2:analyzer:analysis:2025-06-13-98b1f2ce-c412-42a5-9a86-26a93ad40442#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token1-4.3.token25#ὦ φίλε στρατιῶτα , εἰ τὴν χώραν μετὰ τῶν δικαίων ἀνθρώπων ἐφύλαττες , οἱ νεανίαι οἱ ἀπὸ τῆς νήσου οὐκ ἂν ἔλυον τὴν εἰρήνην .
+
+#!citedata
+tokenId#text#verbalUnitIds
+root#ROOT#
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token1#ὦ#VU1
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token2#φίλε#VU1
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token3#στρατιῶτα#VU1
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token5#εἰ#VU2
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token6#τὴν#VU2
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token7#χώραν#VU2
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token8#μετὰ#VU2
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token9#τῶν#VU2
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token10#δικαίων#VU2
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token11#ἀνθρώπων#VU2
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token12#ἐφύλαττες#VU2
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token14#οἱ#VU1
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token15#νεανίαι#VU1
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token16#οἱ#VU1
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token17#ἀπὸ#VU1
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token18#τῆς#VU1
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token19#νήσου#VU1
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token20#οὐκ#VU1
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token21#ἂν#VU1
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token22#ἔλυον#VU1
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token23#τὴν#VU1
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token24#εἰρήνην#VU1
+
+#!citedata
+unitId#syntacticType#semanticType#level
+VU1#Independent Clause#Transitive#1
+VU2#Subordinate Clause#Transitive#2
+
+#!citedata
+relationCategories
+Unit Verb,Unit Part.,Unit Inf.,Aux. Inf.,Rel. Pronoun,-,Subject,Obj. of Verb,-,Article,Adjectival,-,Adverbial,Appositive,-,Preposition,Obj. of Prep.,-,Apostrophe,Predicative,-,Sentence Adv.,Unit Adv.,Interjection,Onomatopoeia,-,Conj.,Correlated,-
+
+#!citerelations
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token22#root#Unit Verb
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token21#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token22#Adverbial
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token24#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token22#Obj. of Verb
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token23#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token24#Article
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token20#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token22#Adverbial
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token16#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token15#Article
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token17#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token16#Preposition
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token19#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token17#Obj. of Prep.
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token18#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token19#Article
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token15#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token22#Subject
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token14#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token15#Article
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token5#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token22#Unit Adv.
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token12#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token5#Unit Verb
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token3#root#Apostrophe
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token2#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token3#Adjectival
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token1#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token3#Interjection
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token7#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token12#Obj. of Verb
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token6#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token7#Article
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token8#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token12#Preposition
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token11#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token8#Obj. of Prep.
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token10#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token11#Adjectival
+urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token9#urn:cts:fuTeaching:blackwell.hq.2026.tok:4.3.token11#Article
