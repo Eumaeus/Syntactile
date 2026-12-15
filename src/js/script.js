@@ -229,6 +229,13 @@ let graphLayoutGeneration = 0;
 let graphZoomBehavior = null;
 let lastGraphNodeSpacing = null;
 const GRAPH_FONT_STACK = "Arial, 'Lucida Grande', Inter, -apple-system, BlinkMacSystemFont, sans-serif";
+// Rounded rectangles, not ellipses: an ellipse inscribed in the ELK box would
+// leave edge endpoints on the rectangle outside the oval. 12px stays inside
+// the flattest port inset on the sample graphs (Iliad, 13.6px).
+const GRAPH_NODE_CORNER = 12;
+// Quarter-circle fillets on orthogonal bends. The straight run ELK reserved
+// for each label is kept; a free spline through the same points is not.
+const GRAPH_EDGE_CORNER = 14;
 let ctsUrn = 'urn:cts:greekLit:demos.ad_hoc.default:0';
 let cite2Urn = `urn:cite2:analyzer:analysis:${date}-${sentenceId}`;
 let defaultFileNameBase = "default";
@@ -1014,7 +1021,7 @@ function drawSyntaxGraph(layout) {
         (edge.sections || []).forEach(section => {
             const points = [section.startPoint].concat(section.bendPoints || [], [section.endPoint]).filter(Boolean);
             if (points.length < 2) return;
-            const path = points.map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x},${point.y}`).join(' ');
+            const path = orthogonalEdgePath(points);
             const arrowAtStart = arrowPointsAtStart(section, governor);
             edgeLayer.append('path')
                 .attr('class', 'syntax-edge')
@@ -1064,10 +1071,12 @@ function drawSyntaxGraph(layout) {
             .attr('class', isRoot ? 'syntax-node syntax-node-root' : 'syntax-node')
             .attr('data-node-id', node.id)
             .attr('transform', `translate(${node.x},${node.y})`);
+        const corner = nodeCornerRadius(node, layout);
         group.append('rect')
             .attr('width', node.width)
             .attr('height', node.height)
-            .attr('rx', 3)
+            .attr('rx', corner)
+            .attr('ry', corner)
             .attr('fill', isRoot ? '#fff9c4' : '#e6f0fa')
             .attr('stroke', '#005ea2')
             .attr('stroke-width', 1.25);
@@ -1092,6 +1101,82 @@ function drawSyntaxGraph(layout) {
             viewport.attr('transform', event.transform);
         });
     svg.call(graphZoomBehavior);
+}
+
+// Draw ELK's orthogonal polyline with rounded bends. Routing stays
+// ORTHOGONAL: SPLINES repositions nodes, and a curve that leaves the
+// polyline puts labels off the segment ELK reserved for them.
+function orthogonalEdgePath(points) {
+    const cleaned = [];
+    points.forEach(point => {
+        const prev = cleaned[cleaned.length - 1];
+        if (!point || point.x == null || point.y == null) return;
+        if (prev && Math.hypot(point.x - prev.x, point.y - prev.y) < 0.5) return;
+        cleaned.push(point);
+    });
+    if (cleaned.length < 2) return '';
+    let d = `M${cleaned[0].x},${cleaned[0].y}`;
+    if (cleaned.length === 2) {
+        return `${d} L${cleaned[1].x},${cleaned[1].y}`;
+    }
+    for (let i = 1; i < cleaned.length - 1; i++) {
+        const a = cleaned[i - 1];
+        const b = cleaned[i];
+        const c = cleaned[i + 1];
+        const abx = b.x - a.x;
+        const aby = b.y - a.y;
+        const bcx = c.x - b.x;
+        const bcy = c.y - b.y;
+        const lab = Math.hypot(abx, aby);
+        const lbc = Math.hypot(bcx, bcy);
+        const cross = abx * bcy - aby * bcx;
+        const collinear = lab < 1 || lbc < 1 || Math.abs(cross) < 1e-3 * lab * lbc;
+        const radius = collinear ? 0 : Math.min(GRAPH_EDGE_CORNER, lab / 2, lbc / 2);
+        if (radius < 1.5) {
+            d += ` L${b.x},${b.y}`;
+            continue;
+        }
+        const p1x = b.x - (abx / lab) * radius;
+        const p1y = b.y - (aby / lab) * radius;
+        const p2x = b.x + (bcx / lbc) * radius;
+        const p2y = b.y + (bcy / lbc) * radius;
+        const sweep = cross > 0 ? 1 : 0;
+        d += ` L${p1x},${p1y} A${radius},${radius} 0 0 ${sweep} ${p2x},${p2y}`;
+    }
+    const last = cleaned[cleaned.length - 1];
+    d += ` L${last.x},${last.y}`;
+    return d;
+}
+
+function pointOnNodeBorder(node, pt) {
+    const left = Math.abs(pt.x - node.x);
+    const right = Math.abs(pt.x - (node.x + node.width));
+    const top = Math.abs(pt.y - node.y);
+    const bottom = Math.abs(pt.y - (node.y + node.height));
+    const nearSide = Math.min(left, right, top, bottom) <= 1.5;
+    const withinX = pt.x >= node.x - 1.5 && pt.x <= node.x + node.width + 1.5;
+    const withinY = pt.y >= node.y - 1.5 && pt.y <= node.y + node.height + 1.5;
+    return nearSide && withinX && withinY;
+}
+
+function nodeCornerRadius(node, layout) {
+    let radius = Math.min(GRAPH_NODE_CORNER, node.width / 2, node.height / 2);
+    (layout.edges || []).forEach(edge => {
+        (edge.sections || []).forEach(section => {
+            [section.startPoint, section.endPoint].forEach(pt => {
+                if (!pt || !pointOnNodeBorder(node, pt)) return;
+                const left = pt.x - node.x;
+                const right = node.x + node.width - pt.x;
+                const top = pt.y - node.y;
+                const bottom = node.y + node.height - pt.y;
+                const along = Math.min(left, right) <= Math.min(top, bottom)
+                    ? Math.min(top, bottom)
+                    : Math.min(left, right);
+                radius = Math.min(radius, Math.max(0, along - 1));
+            });
+        });
+    });
+    return radius;
 }
 
 function arrowPointsAtStart(section, governor) {
